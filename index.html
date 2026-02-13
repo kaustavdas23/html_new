@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Let’s step out before life schedules us out</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--glass: rgba(255,255,255,0.04);} 
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0b1220 0%, #081029 100%);font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef8}
+  .stage{width:min(860px,94vw);height:min(520px,72vh);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;padding:36px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(2,6,23,0.7)}
+  .q{font-size:clamp(20px,4.2vw,34px);font-weight:700;margin-bottom:18px;text-align:center}
+  .sub{font-size:14px;opacity:0.8;margin-bottom:22px}
+  .controls{width:100%;height:120px;position:relative}
+  #yes{position:relative;z-index:2;padding:14px 26px;border-radius:12px;border:none;background:#10b981;color:white;font-weight:700;font-size:18px;cursor:pointer;box-shadow:0 6px 18px rgba(16,185,129,0.16)}
+  #no{position:absolute;padding:12px 20px;border-radius:12px;border:none;background:#ef4444;color:white;font-weight:700;font-size:18px;cursor:pointer;transition:transform 130ms ease,left 300ms ease,top 300ms ease,box-shadow 200ms;touch-action:none}
+  .hint{position:absolute;right:18px;bottom:16px;font-size:13px;opacity:0.8}
+  .badge{position:absolute;left:16px;bottom:16px;font-size:13px;opacity:0.9}
+  .result{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(180deg, rgba(2,6,23,0.6), rgba(2,6,23,0.8));border-radius:16px;color:#fff}
+  .result.show{display:flex}
+  .result .box{background:var(--card);padding:22px;border-radius:12px;box-shadow:0 8px 28px rgba(2,6,23,0.6);text-align:center}
+  .result button{margin-top:12px;padding:10px 14px;border-radius:10px;border:none;cursor:pointer}
+  /* responsive small screens */
+  @media (max-width:520px){ .stage{padding:18px;height:62vh} .controls{height:140px} }
+</style>
+</head>
+<body>
+  <main class="stage" role="main">
+    <div class="q">Let’s step out before life schedules us out</div>
+    <div class="sub">Choose wisely. Or try to catch the "no" if you can.</div>
+
+    <div class="controls" id="controls">
+      <div style="display:flex;align-items:center;justify-content:center;height:100%">
+        <button id="yes" aria-label="yes">yes</button>
+      </div>
+      <button id="no" aria-label="no">no</button>
+    </div>
+
+    <div class="badge" id="attempts">Attempts: 0</div>
+    <div class="hint">Tip: move your cursor slowly or try on touch</div>
+
+    <div class="result" id="result" role="dialog" aria-hidden="true">
+      <div class="box" id="resultBox">
+        <div id="resultText" style="font-size:18px;font-weight:700">You clicked yes</div>
+        <button id="closeResult">Close</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+// CONFIG: tweak these
+// Set to 0 to make "no" impossible to click
+// Increase value like 0.4 to make it easier to catch
+const allowCatchProbability = 0; // chance that a "no" click will actually register (0 to 1)
+const evasiveDistance = 110; // px: how close the cursor can get before the button jumps
+const minDistanceFromYes = 140; // px: avoid placing 'no' near 'yes'
+
+const controls = document.getElementById('controls');
+const noBtn = document.getElementById('no');
+const yesBtn = document.getElementById('yes');
+const attemptsBadge = document.getElementById('attempts');
+const result = document.getElementById('result');
+const resultText = document.getElementById('resultText');
+const closeResult = document.getElementById('closeResult');
+
+let attempts = 0.4;
+
+function updateAttempts(){ attemptsBadge.textContent = 'Attempts: ' + attempts }
+
+function placeInitialNo(){ // place the no button in a safe random spot
+  const rect = controls.getBoundingClientRect();
+  const btnRect = noBtn.getBoundingClientRect();
+  const maxLeft = rect.width - btnRect.width - 12;
+  const maxTop = rect.height - btnRect.height - 12;
+  const pos = getSafeRandom(maxLeft, maxTop);
+  noBtn.style.left = pos.left + 'px';
+  noBtn.style.top = pos.top + 'px';
+}
+
+function getSafeRandom(maxLeft, maxTop){
+  const yesRect = yesBtn.getBoundingClientRect();
+  const controlsRect = controls.getBoundingClientRect();
+  const yesCenter = { x: yesRect.left - controlsRect.left + yesRect.width/2, y: yesRect.top - controlsRect.top + yesRect.height/2 };
+  let left, top, tries=0;
+  do{
+    left = Math.random() * Math.max(0, maxLeft);
+    top = Math.random() * Math.max(0, maxTop);
+    const btnWidth = noBtn.offsetWidth || 80;
+    const btnHeight = noBtn.offsetHeight || 40;
+    const noCenter = { x: left + btnWidth/2, y: top + btnHeight/2 };
+    const dx = noCenter.x - yesCenter.x; const dy = noCenter.y - yesCenter.y;
+    const dist = Math.hypot(dx,dy);
+    if(dist > minDistanceFromYes) break;
+    tries++;
+  } while(tries < 60);
+  return {left: Math.max(6, left), top: Math.max(6, top)};
+}
+
+function moveNoSmooth(){
+  const rect = controls.getBoundingClientRect();
+  const btnRect = noBtn.getBoundingClientRect();
+  const maxLeft = Math.max(0, rect.width - btnRect.width - 12);
+  const maxTop = Math.max(0, rect.height - btnRect.height - 12);
+  const pos = getSafeRandom(maxLeft, maxTop);
+  noBtn.style.left = pos.left + 'px';
+  noBtn.style.top = pos.top + 'px';
+  noBtn.style.transform = 'scale(1.03)';
+  setTimeout(()=> noBtn.style.transform = 'scale(1)', 180);
+}
+
+// move if cursor gets too close
+controls.addEventListener('mousemove', (e)=>{
+  const nb = noBtn.getBoundingClientRect();
+  const cx = e.clientX; const cy = e.clientY;
+  const dist = Math.hypot(cx - (nb.left + nb.width/2), cy - (nb.top + nb.height/2));
+  if(dist < evasiveDistance) moveNoSmooth();
+});
+
+// touch support: nudge on touchstart
+controls.addEventListener('touchstart', (e)=>{
+  if(!e.touches) return;
+  const t = e.touches[0];
+  const nb = noBtn.getBoundingClientRect();
+  const dist = Math.hypot(t.clientX - (nb.left + nb.width/2), t.clientY - (nb.top + nb.height/2));
+  if(dist < evasiveDistance + 40) moveNoSmooth();
+}, {passive:true});
+
+// trying to click no: sometimes let it through
+noBtn.addEventListener('click', (ev)=>{
+  attempts++;
+  updateAttempts();
+  if(Math.random() < allowCatchProbability){
+    // success: register the click
+    resultText.textContent = 'They actually clicked no.';
+    result.classList.add('show');
+    result.setAttribute('aria-hidden', 'false');
+  } else {
+    // dodge
+    moveNoSmooth();
+  }
+});
+
+// also prevent right-click drag from catching it
+noBtn.addEventListener('mouseenter', ()=>{ moveNoSmooth(); });
+
+// yes click
+yesBtn.addEventListener('click', ()=>{
+  resultText.textContent = 'They clicked yes. Celebrate.';
+  result.classList.add('show');
+  result.setAttribute('aria-hidden', 'false');
+});
+
+closeResult.addEventListener('click', ()=>{ result.classList.remove('show'); result.setAttribute('aria-hidden','true'); });
+
+// reposition on resize to stay inside
+window.addEventListener('resize', ()=>{ placeInitialNo(); });
+
+// init
+window.addEventListener('load', ()=>{ placeInitialNo(); updateAttempts(); });
+
+</script>
+</body>
+</html>
